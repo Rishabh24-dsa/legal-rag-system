@@ -48,6 +48,15 @@ STOPWORDS = {
     "what", "who", "where", "when", "why", "how", "is", "are", "be",
 }
 
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def tokenize(text: str) -> List[str]:
+    """Single tokenizer used at index time AND query time, so 'sanhita,' in a
+    node name and 'sanhita' in a question end up as the same token."""
+    return _TOKEN_RE.findall(text.lower())
+
+
 os.makedirs(KG_ROOT, exist_ok=True)
 logger.info(f"Knowledge Graph root: {KG_ROOT}")
 
