@@ -174,12 +174,13 @@ class MasterIndex:
         keywords: Set[str] = set()
         nodes: Set[str] = set()
         for src, _rel, tgt in triples[:200]:
-            src_lower, tgt_lower = src.lower(), tgt.lower()
-            nodes.add(src_lower)
-            nodes.add(tgt_lower)
-            for word in src_lower.split() + tgt_lower.split():
+            src_tokens, tgt_tokens = tokenize(src), tokenize(tgt)
+            nodes.add(" ".join(src_tokens))
+            nodes.add(" ".join(tgt_tokens))
+            for word in src_tokens + tgt_tokens:
                 if len(word) >= 3 and word not in STOPWORDS:
                     keywords.add(word)
+        nodes.discard("")
         return keywords, nodes
 
     def _save_index(self):
@@ -197,17 +198,20 @@ class MasterIndex:
         """Score each KG file by keyword/node overlap with the question.
         A full entity-name (node) match counts double a loose keyword match
         — a heuristic weighting, not one tuned against a labeled eval set."""
-        question_lower = question.lower()
-        keywords = re.findall(r"\b[a-z]{3,}\b", question_lower)
-        keywords = [k for k in keywords if k not in STOPWORDS]
+        tokens = tokenize(question)
+        keywords = [k for k in tokens if len(k) >= 3 and k not in STOPWORDS]
 
         scores: Dict[str, int] = defaultdict(int)
         for kw in keywords:
             for file_path in self.keyword_to_files.get(kw, []):
                 scores[file_path] += 1
-        for kw in keywords:
-            for file_path in self.node_to_files.get(kw, []):
-                scores[file_path] += 2
+        # Entity names are usually multi-word ("zero fir"), so look up every
+        # 1-4 word run of the question, not just single tokens.
+        for n in range(1, 5):
+            for i in range(len(tokens) - n + 1):
+                phrase = " ".join(tokens[i:i + n])
+                for file_path in self.node_to_files.get(phrase, []):
+                    scores[file_path] += 2
 
         ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
         results = []
